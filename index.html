@@ -38,6 +38,10 @@
     textarea:focus,input:focus,select:focus { border-color:var(--blue); outline:2px solid #70a7ff22; }
     .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
     .message { color:var(--muted); line-height:1.8; margin:12px 0 0; }
+    .history-row { display:flex; justify-content:space-between; gap:12px; padding:10px 2px; border-bottom:1px solid #2a3b56; }
+    .history-row:last-child { border-bottom:0; }
+    .rank { color:var(--accent); font-weight:bold; min-width:30px; }
+    .section-title { margin-top:0; }
     .result { display:none; border:1px solid #2c695b; background:#102c2a; }
     .result h2 { color:var(--accent); margin-top:0; }
     footer { text-align:center; color:var(--muted); font-size:13px; padding:22px 0 8px; }
@@ -93,7 +97,25 @@
     <section class="card result" id="result">
       <h2>انتهى الاختبار!</h2>
       <p id="resultText"></p>
+      <p id="levelResult" class="welcome"></p>
+      <p id="bestResult" class="message"></p>
       <button id="againBtn">جرّب مرة تانية</button>
+    </section>
+
+    <section class="card" id="progressCard">
+      <h2>🏆 أفضل نتيجة وسجل المحاولات</h2>
+      <p class="message">بيتم حفظ نتائجك على نفس الجهاز والمتصفح.</p>
+      <div class="stats">
+        <div class="stat"><strong id="bestWpm">0</strong><span>أفضل سرعة</span></div>
+        <div class="stat"><strong id="totalTests">0</strong><span>عدد المحاولات</span></div>
+      </div>
+      <div id="historyList" class="message">لسه مفيش محاولات محفوظة.</div>
+    </section>
+
+    <section class="card">
+      <h2>🥇 لوحة المتصدرين على هذا الجهاز</h2>
+      <p class="message">الترتيب محلي على جهازك فقط، مش ترتيب عالمي بين كل زوار الموقع.</p>
+      <div id="leaderboard" class="message">ابدأ اختبارك عشان يظهر ترتيب النتائج.</div>
     </section>
     <footer>صُمم للتدريب وتحسين سرعة الكتابة — # Created by Hesham Ibrahim Website Creator</footer>
   </main>
@@ -144,7 +166,10 @@
     time:$("time"), wpm:$("wpm"), accuracy:$("accuracy"), errors:$("errors"),
     sample:$("sample"), typing:$("typing"), startBtn:$("startBtn"),
     resetBtn:$("resetBtn"), hint:$("hint"), result:$("result"),
-    resultText:$("resultText"), againBtn:$("againBtn")
+    resultText:$("resultText"), levelResult:$("levelResult"),
+    bestResult:$("bestResult"), againBtn:$("againBtn"),
+    bestWpm:$("bestWpm"), totalTests:$("totalTests"),
+    historyList:$("historyList"), leaderboard:$("leaderboard")
   };
   let target = "", running = false, started = false, remaining = 60, timer = null;
   let startAt = 0;
@@ -208,6 +233,61 @@
     renderSample(value);
     if (value.length >= target.length) finish();
   }
+  function getStore() {
+    try { return JSON.parse(localStorage.getItem("typingSpeedData") || '{"history":[],"players":{}}'); }
+    catch (_) { return { history: [], players: {} }; }
+  }
+  function saveStore(data) {
+    localStorage.setItem("typingSpeedData", JSON.stringify(data));
+  }
+  function getLevel(wpm) {
+    if (wpm < 20) return "مبتدئ 🌱";
+    if (wpm < 40) return "متوسط 👍";
+    if (wpm < 60) return "سريع 🔥";
+    return "محترف ⚡";
+  }
+  function renderProgress() {
+    const data = getStore();
+    const name = (localStorage.getItem("typingUserName") || "لاعب").trim();
+    const mine = data.history.filter(item => item.name === name);
+    const best = mine.reduce((max, item) => Math.max(max, item.wpm), 0);
+    els.bestWpm.textContent = best;
+    els.totalTests.textContent = mine.length;
+    if (!mine.length) {
+      els.historyList.textContent = "لسه مفيش محاولات محفوظة.";
+    } else {
+      els.historyList.replaceChildren();
+      mine.slice(-5).reverse().forEach((item, index) => {
+        const row = document.createElement("div");
+        row.className = "history-row";
+        const left = document.createElement("span");
+        left.textContent = "المحاولة " + (mine.length - index);
+        const right = document.createElement("strong");
+        right.textContent = item.wpm + " كلمة/دقيقة • دقة " + item.accuracy + "%";
+        row.append(left, right);
+        els.historyList.appendChild(row);
+      });
+    }
+    const players = Object.entries(data.players).sort((a,b) => b[1].best - a[1].best).slice(0,5);
+    if (!players.length) {
+      els.leaderboard.textContent = "ابدأ اختبارك عشان يظهر ترتيب النتائج.";
+    } else {
+      els.leaderboard.replaceChildren();
+      players.forEach(([player, stats], index) => {
+        const row = document.createElement("div");
+        row.className = "history-row";
+        const left = document.createElement("span");
+        left.innerHTML = '<span class="rank">#' + (index + 1) + '</span> ' + escapeText(player);
+        const right = document.createElement("strong");
+        right.textContent = stats.best + " كلمة/دقيقة";
+        row.append(left, right);
+        els.leaderboard.appendChild(row);
+      });
+    }
+  }
+  function escapeText(value) {
+    return String(value).replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
+  }
   function finish() {
     if (!running) return;
     running = false;
@@ -216,10 +296,23 @@
     els.startBtn.disabled = false;
     els.startBtn.textContent = "ابدأ اختبارا جديدا";
     els.result.style.display = "block";
-    const name = localStorage.getItem("typingUserName");
-    els.resultText.textContent = (name ? name + "، " : "") +
-      "سرعتك " + els.wpm.textContent + " كلمة في الدقيقة، ودقتك " +
-      els.accuracy.textContent + "، وعدد أخطائك " + els.errors.textContent + ".";
+    const name = (localStorage.getItem("typingUserName") || "لاعب").trim();
+    const wpm = Number(els.wpm.textContent);
+    const accuracy = Number(els.accuracy.textContent);
+    const errors = Number(els.errors.textContent);
+    const data = getStore();
+    data.history.push({ name, wpm, accuracy, errors, date: new Date().toLocaleDateString("ar-EG") });
+    if (data.history.length > 100) data.history = data.history.slice(-100);
+    const player = data.players[name] || { best: 0, tests: 0 };
+    player.best = Math.max(player.best, wpm);
+    player.tests++;
+    data.players[name] = player;
+    saveStore(data);
+    els.resultText.textContent = name + "، سرعتك " + wpm + " كلمة في الدقيقة، ودقتك " +
+      accuracy + "%، وعدد أخطائك " + errors + ".";
+    els.levelResult.textContent = "تقييم مستواك: " + getLevel(wpm);
+    els.bestResult.textContent = "أفضل سرعة مسجلة ليك: " + player.best + " كلمة في الدقيقة.";
+    renderProgress();
     els.hint.textContent = "تقدر تعيد الاختبار وتحاول تحسن نتيجتك.";
   }
   function start() {
@@ -247,6 +340,7 @@
   els.typing.addEventListener("input", updateStats);
   [els.language, els.level, els.duration].forEach(el => el.addEventListener("change", reset));
   reset();
+  renderProgress();
 })();
 </script>
 </body>
