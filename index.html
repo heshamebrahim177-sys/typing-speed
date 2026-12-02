@@ -11,6 +11,7 @@
     body { margin:0; min-height:100vh; padding:24px 16px; font-family:Tahoma,Arial,sans-serif; color:var(--text); background:radial-gradient(circle at top,#1b3150 0,#0b1220 55%); }
     .container { width:min(900px,100%); margin:auto; }
     header { text-align:center; margin:12px 0 24px; }
+    .logo { width:min(220px,65vw); height:auto; display:block; margin:0 auto 18px; border-radius:20px; }
     .creator { color:var(--accent); font-size:14px; margin-bottom:14px; }
     h1 { margin:0 0 10px; font-size:clamp(27px,5vw,42px); }
     .subtitle { color:var(--muted); line-height:1.8; }
@@ -51,6 +52,7 @@
 <body>
   <main class="container">
     <header>
+      <img src="logo.png" alt="شعار اكتب أسرع" class="logo">
       <div class="creator"># Created by Hesham Ibrahim Website Creator</div>
       <h1>خلّي كتابتك أسرع وأسهل</h1>
       <div class="subtitle">اختبر سرعة كتابتك بالعربي أو الإنجليزي وطوّر مستواك مع كل محاولة</div>
@@ -172,7 +174,7 @@
     historyList:$("historyList"), leaderboard:$("leaderboard")
   };
   let target = "", running = false, started = false, remaining = 60, timer = null;
-  let startAt = 0;
+  let startAt = 0, previousValue = "";
 
   const savedName = localStorage.getItem("typingUserName");
   if (savedName) {
@@ -184,6 +186,7 @@
     if (!name) { els.welcome.textContent = "اكتب اسمك الأول"; return; }
     localStorage.setItem("typingUserName", name);
     els.welcome.textContent = "أهلا بيك يا " + name + "، جاهز للتحدي؟";
+    renderProgress();
   });
 
   function chooseText() {
@@ -211,6 +214,7 @@
     els.accuracy.textContent = "100%";
     els.errors.textContent = "0";
     els.typing.value = "";
+    previousValue = "";
     els.typing.disabled = true;
     els.startBtn.disabled = false;
     els.startBtn.textContent = "ابدأ الاختبار";
@@ -337,7 +341,25 @@
   els.startBtn.addEventListener("click", start);
   els.resetBtn.addEventListener("click", reset);
   els.againBtn.addEventListener("click", reset);
-  els.typing.addEventListener("input", updateStats);
+  // منع مسح الحروف بعد كتابتها، سواء من لوحة المفاتيح أو الهاتف.
+  els.typing.addEventListener("keydown", event => {
+    if (event.key === "Backspace" || event.key === "Delete" ||
+        ((event.ctrlKey || event.metaKey) && ["x", "z", "v"].includes(event.key.toLowerCase()))) {
+      event.preventDefault();
+    }
+  });
+  els.typing.addEventListener("paste", event => event.preventDefault());
+  els.typing.addEventListener("cut", event => event.preventDefault());
+  els.typing.addEventListener("input", () => {
+    const currentValue = els.typing.value;
+    if (!currentValue.startsWith(previousValue)) {
+      els.typing.value = previousValue;
+      try { els.typing.setSelectionRange(previousValue.length, previousValue.length); } catch (_) {}
+      return;
+    }
+    previousValue = currentValue;
+    updateStats();
+  });
   [els.language, els.level, els.duration].forEach(el => el.addEventListener("change", reset));
   reset();
   renderProgress();
